@@ -923,3 +923,43 @@ async def test_held_frame_is_not_a_sign_the_lamp_is_back(rig, caplog):
         sink.held = 0
         await rig.time.advance(1)
         assert "reachable again" in caplog.text
+
+
+async def test_frame_listener_gets_each_new_frame_once(rig):
+    player = rig.player
+    seen = []
+    remove = player.add_frame_listener(lambda: seen.append(player.frame))
+    await player.turn_on()
+    await player.show(CHECK, name="check", then="hold")
+    await rig.time.advance(0.1)
+    # The held frame before brightness, with no spot colours
+    assert player.frame == (CHECK.frames[0], None)
+    count = len(seen)
+    await player.set_brightness(10)
+    await rig.time.advance(40)
+    # Sent again for the refresh and the brightness, but not a new frame
+    assert len(seen) == count
+    await player.turn_off()
+    assert player.frame is None
+    assert seen[-1] is None
+    remove()
+    await player.turn_on()
+    await rig.time.advance(0.5)
+    assert seen[-1] is None
+
+
+async def test_frame_listener_told_on_shutdown(rig):
+    player = rig.player
+    seen = []
+    player.add_frame_listener(lambda: seen.append(player.closed))
+    await player.shutdown()
+    assert seen == [True]
+
+
+async def test_frame_cleared_after_wake_show(rig):
+    player = rig.player
+    await player.show(CHECK, name="check", duration=1, wake=True)
+    await rig.time.advance(0.1)
+    assert player.frame is not None
+    await rig.time.advance(1)
+    assert player.frame is None

@@ -12,7 +12,8 @@ You get:
 - a **select** called Background (what the cube shows when nothing else plays),
 - a **sensor** called Playing (the name of what is on the cube now),
 - an **event** called Button (fires `tap` when you tap the lamp's button),
-- actions to play pixel art, animations and generated effects.
+- actions to play pixel art, animations and generated effects,
+- a **dashboard card** that shows every pixel of the cube live.
 
 ## Supported hardware
 
@@ -291,6 +292,27 @@ Ends the current show and goes back to the background.
 ### `cubematrix.reload_presets`
 
 Reads the preset files again. It has no target.
+
+## Pixel card
+
+The integration ships a dashboard card that shows the cube as it is now, pixel by pixel. Animations and effects play on the card at the same speed as on the cube. Spot modules are drawn as circles under the pixels. When the light is off, all pixels are dark.
+
+The card loads by itself, there is no resource to add. After an update of the integration, reload the browser page.
+
+Add it from the card picker (**Cube Matrix pixels**), or in YAML:
+
+```yaml
+type: custom:cubematrix-card
+entity: light.desk_cube
+title: Desk cube
+```
+
+| Option | Meaning |
+| --- | --- |
+| `entity` | The cube's light (any entity of the cube works). Needed. |
+| `title` | A title above the pixels. Optional. |
+
+The card shows colours as they are in the art, not dimmed by the brightness. The frames come over the Home Assistant websocket, they don't change any entity state, so nothing goes to the recorder.
 
 ## The lamp's button
 

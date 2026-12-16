@@ -89,7 +89,10 @@ class Player:
         self.brightness = 255
         self.background: str | None = "fire"
         self.playing: str | None = None
+        # The frame and spot colours on the cube now, before brightness. None while it is off
+        self.frame: tuple[Frame, Sequence[RGB] | None] | None = None
         self._listeners: list[Callable[[], None]] = []
+        self._frame_listeners: list[Callable[[], None]] = []
         self._lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
         self._closed = False
@@ -108,14 +111,20 @@ class Player:
 
     # Public API
 
+    @property
+    def layout(self) -> Layout:
+        return self._layout
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
     def add_listener(self, callback: Callable[[], None]) -> Callable[[], None]:
-        self._listeners.append(callback)
+        return self._add(self._listeners, callback)
 
-        def remove() -> None:
-            if callback in self._listeners:
-                self._listeners.remove(callback)
-
-        return remove
+    def add_frame_listener(self, callback: Callable[[], None]) -> Callable[[], None]:
+        """Call back when the frame on the cube changes, and once when the player shuts down"""
+        return self._add(self._frame_listeners, callback)
 
     async def turn_on(self) -> None:
         async with self._lock:
@@ -136,6 +145,7 @@ class Player:
             self.playing = None
             if changed:
                 self._notify()
+            self._show_frame(None)
             await self._sink.power_off()
 
     async def set_brightness(self, value: int) -> None:
@@ -220,6 +230,9 @@ class Player:
         """Stop the content task for good, nothing goes to the sink after this"""
         self._closed = True
         self._listeners.clear()
+        # Lets frame subscribers know that this player is gone
+        self._notify_frame()
+        self._frame_listeners.clear()
         async with self._lock:
             await self._cancel()
 
@@ -331,6 +344,7 @@ class Player:
 
         if then == WAKE_OFF:
             self._set_playing(None)
+            self._show_frame(None)
             try:
                 await self._sink.power_off()
             except LampError as err:
@@ -518,6 +532,7 @@ class Player:
         sent = await self._sink.send_frame(
             self._layout.led_bytes(frame, spots, self.brightness)
         )
+        self._show_frame((frame, spots))
         if sent is False:
             # Only held while direct mode is set again, the lamp may still fail
             return
@@ -559,8 +574,31 @@ class Player:
             self.playing = name
             self._notify()
 
+    def _show_frame(self, value: tuple[Frame, Sequence[RGB] | None] | None) -> None:
+        # A still picture is sent again and again, subscribers get it once
+        if value != self.frame:
+            self.frame = value
+            self._notify_frame()
+
     def _notify(self) -> None:
-        for callback in list(self._listeners):
+        self._call(self._listeners)
+
+    def _notify_frame(self) -> None:
+        self._call(self._frame_listeners)
+
+    @staticmethod
+    def _add(listeners: list[Callable[[], None]], callback: Callable[[], None]) -> Callable[[], None]:
+        listeners.append(callback)
+
+        def remove() -> None:
+            if callback in listeners:
+                listeners.remove(callback)
+
+        return remove
+
+    @staticmethod
+    def _call(listeners: list[Callable[[], None]]) -> None:
+        for callback in list(listeners):
             try:
                 callback()
             except Exception:

@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .connection import CubeConnection
 from .const import (
@@ -22,8 +27,12 @@ from .layout import Layout, parse_modules
 from .player import Player
 from .protocol import LampError, get_props
 from .services import async_setup_services
+from .websocket import async_setup_websocket
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+CARD_URL = f"/{DOMAIN}/cubematrix-card.js"
+CARD_PATH = Path(__file__).parent / "frontend" / "cubematrix-card.js"
 
 PLATFORMS: list[Platform] = [
     Platform.EVENT,
@@ -38,7 +47,23 @@ type CubeMatrixConfigEntry = ConfigEntry[CubeRuntime]
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data[DATA_KEY] = await CubeMatrixData.async_load(hass)
     async_setup_services(hass)
+    async_setup_websocket(hass)
+    await _async_register_card(hass)
     return True
+
+
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Serve the pixel card and load it on every dashboard, no resource to add by hand"""
+    if hass.http is None:
+        return
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(CARD_URL, str(CARD_PATH), cache_headers=True)]
+    )
+    if "frontend" not in hass.config.components:
+        return
+    # The version busts the browser cache after an update
+    integration = await async_get_integration(hass, DOMAIN)
+    add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: CubeMatrixConfigEntry) -> bool:

@@ -91,10 +91,7 @@ class Layout:
         brightness: int = 255,
     ) -> bytes:
         """Encode a canvas frame as raw LED bytes in chain order"""
-        spots = list(spots or ())[: self.spot_count]
-        if len(spots) < self.spot_count:
-            # Missing spot colours get the average canvas colour
-            spots += [self._average(frame)] * (self.spot_count - len(spots))
+        spots = self.spot_colours(frame, spots)
         raw = bytearray()
         matrix_index = 0
         spot_index = 0
@@ -115,6 +112,14 @@ class Layout:
                 raw += self._scaled(colour, brightness)
             matrix_index += 1
         return bytes(raw)
+
+    def spot_colours(self, frame: Frame, spots: Sequence[RGB] | None) -> list[RGB]:
+        """One colour per spot module, in chain order"""
+        colours = list(spots or ())[: self.spot_count]
+        if len(colours) < self.spot_count:
+            # Missing spot colours get the average canvas colour
+            colours += [self._average(frame)] * (self.spot_count - len(colours))
+        return colours
 
     @staticmethod
     def _scaled(colour: RGB, brightness: int) -> bytes:
